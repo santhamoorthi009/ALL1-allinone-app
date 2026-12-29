@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -303,7 +302,9 @@ class _QrGeneratorScreenState extends State<_QrGeneratorScreen> {
                 TextField(
                   controller: _wifiNameCtrl,
                   onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(labelText: 'Network name (SSID)'),
+                  decoration: const InputDecoration(
+                    labelText: 'Network name (SSID)',
+                  ),
                 ),
                 const SizedBox(height: 10),
                 TextField(
@@ -345,22 +346,26 @@ class _QrGeneratorScreenState extends State<_QrGeneratorScreen> {
                   Expanded(
                     child: Wrap(
                       spacing: 6,
-                      children: [
-                        (QrErrorCorrectLevel.L, 'L'),
-                        (QrErrorCorrectLevel.M, 'M'),
-                        (QrErrorCorrectLevel.Q, 'Q'),
-                        (QrErrorCorrectLevel.H, 'H'),
-                      ].map((ec) {
-                        return ChoiceChip(
-                          label: Text('EC ${ec.$2}', style: const TextStyle(fontSize: 12)),
-                          visualDensity: VisualDensity.compact,
-                          selected: _ecLevel == ec.$1,
-                          onSelected: (_) {
-                            Haptics.tick();
-                            setState(() => _ecLevel = ec.$1);
-                          },
-                        );
-                      }).toList(),
+                      children:
+                          [
+                            (QrErrorCorrectLevel.L, 'L'),
+                            (QrErrorCorrectLevel.M, 'M'),
+                            (QrErrorCorrectLevel.Q, 'Q'),
+                            (QrErrorCorrectLevel.H, 'H'),
+                          ].map((ec) {
+                            return ChoiceChip(
+                              label: Text(
+                                'EC ${ec.$2}',
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              visualDensity: VisualDensity.compact,
+                              selected: _ecLevel == ec.$1,
+                              onSelected: (_) {
+                                Haptics.tick();
+                                setState(() => _ecLevel = ec.$1);
+                              },
+                            );
+                          }).toList(),
                     ),
                   ),
                   FilterChip(
@@ -444,10 +449,7 @@ class _NotesScreenState extends State<_NotesScreen> {
   Future<void> _reload() async {
     final db = _db;
     if (db == null) return;
-    final rows = await db.query(
-      'notes',
-      orderBy: 'pinned DESC, id DESC',
-    );
+    final rows = await db.query('notes', orderBy: 'pinned DESC, id DESC');
     if (!mounted) return;
     setState(() {
       _notes = rows;
@@ -470,7 +472,12 @@ class _NotesScreenState extends State<_NotesScreen> {
     Haptics.tick();
     final id = note['id'] as int;
     final pinned = (note['pinned'] as int? ?? 0) == 1 ? 0 : 1;
-    await _db?.update('notes', {'pinned': pinned}, where: 'id = ?', whereArgs: [id]);
+    await _db?.update(
+      'notes',
+      {'pinned': pinned},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
     await _reload();
   }
 
@@ -493,7 +500,8 @@ class _NotesScreenState extends State<_NotesScreen> {
         ? _notes
         : _notes.where((n) {
             final q = _query.toLowerCase();
-            return (n['title']?.toString().toLowerCase().contains(q) ?? false) ||
+            return (n['title']?.toString().toLowerCase().contains(q) ??
+                    false) ||
                 (n['body']?.toString().toLowerCase().contains(q) ?? false);
           }).toList();
 
@@ -521,7 +529,9 @@ class _NotesScreenState extends State<_NotesScreen> {
             ),
             Expanded(
               child: _loading
-                  ? Center(child: CircularProgressIndicator(color: cs.onSurface))
+                  ? Center(
+                      child: CircularProgressIndicator(color: cs.onSurface),
+                    )
                   : filtered.isEmpty
                   ? Center(
                       child: Text(
@@ -587,7 +597,9 @@ class _NotesScreenState extends State<_NotesScreen> {
                                   n['updated_at']?.toString() ?? '',
                                   style: TextStyle(
                                     fontSize: 11,
-                                    color: cs.onSurfaceVariant.withValues(alpha: 0.75),
+                                    color: cs.onSurfaceVariant.withValues(
+                                      alpha: 0.75,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -935,7 +947,12 @@ class _UnitConverterScreenState extends State<_UnitConverterScreen> {
     final cs = Theme.of(context).colorScheme;
     final units = UnitConverterEngine.categories[_category]!.keys.toList();
     final inputVal = double.tryParse(_valCtrl.text.trim()) ?? 0;
-    final converted = UnitConverterEngine.convert(_category, _from, _to, inputVal);
+    final converted = UnitConverterEngine.convert(
+      _category,
+      _from,
+      _to,
+      inputVal,
+    );
     final outText = UnitConverterEngine.format(converted);
 
     return Scaffold(
@@ -986,14 +1003,19 @@ class _UnitConverterScreenState extends State<_UnitConverterScreen> {
                               fontWeight: FontWeight.w700,
                               color: cs.onSurface,
                             ),
-                            decoration: const InputDecoration(labelText: 'Value'),
+                            decoration: const InputDecoration(
+                              labelText: 'Value',
+                            ),
                           ),
                         ),
                         const SizedBox(width: 10),
                         DropdownButton<String>(
                           value: _from,
                           items: units
-                              .map((u) => DropdownMenuItem(value: u, child: Text(u)))
+                              .map(
+                                (u) =>
+                                    DropdownMenuItem(value: u, child: Text(u)),
+                              )
                               .toList(),
                           onChanged: (v) {
                             if (v != null) {
@@ -1059,7 +1081,10 @@ class _UnitConverterScreenState extends State<_UnitConverterScreen> {
                         DropdownButton<String>(
                           value: _to,
                           items: units
-                              .map((u) => DropdownMenuItem(value: u, child: Text(u)))
+                              .map(
+                                (u) =>
+                                    DropdownMenuItem(value: u, child: Text(u)),
+                              )
                               .toList(),
                           onChanged: (v) {
                             if (v != null) {
@@ -1099,7 +1124,10 @@ class _UnitConverterScreenState extends State<_UnitConverterScreen> {
                       if (e.key > 0) const Divider(height: 1),
                       ListTile(
                         dense: true,
-                        title: Text(u, style: TextStyle(color: cs.onSurfaceVariant)),
+                        title: Text(
+                          u,
+                          style: TextStyle(color: cs.onSurfaceVariant),
+                        ),
                         trailing: Text(
                           v,
                           style: TextStyle(
@@ -1370,7 +1398,11 @@ class _SpeedTestScreenState extends State<_SpeedTestScreen> {
                     Row(
                       children: [
                         _stat('PING', '${_pingMs.toStringAsFixed(0)} ms', cs),
-                        _stat('JITTER', '${_jitterMs.toStringAsFixed(1)} ms', cs),
+                        _stat(
+                          'JITTER',
+                          '${_jitterMs.toStringAsFixed(1)} ms',
+                          cs,
+                        ),
                         _stat('DOWN', _downMbps.toStringAsFixed(1), cs),
                         _stat('UP', _upMbps.toStringAsFixed(1), cs),
                       ],
@@ -1396,7 +1428,10 @@ class _SpeedTestScreenState extends State<_SpeedTestScreen> {
                   padding: const EdgeInsets.all(12),
                   child: Text(
                     _error!,
-                    style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: cs.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ),
@@ -1404,7 +1439,9 @@ class _SpeedTestScreenState extends State<_SpeedTestScreen> {
             const SizedBox(height: 14),
             FilledButton.icon(
               onPressed: _running ? _cancel : _startTest,
-              icon: Icon(_running ? Icons.stop_rounded : Icons.play_arrow_rounded),
+              icon: Icon(
+                _running ? Icons.stop_rounded : Icons.play_arrow_rounded,
+              ),
               label: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 13),
                 child: Text(
@@ -1516,7 +1553,10 @@ class _SpeedGaugePainter extends CustomPainter {
     const sweep = math.pi;
 
     // Non-linear scale up to 500 Mbps so low speeds stay clearly visible
-    final norm = (math.log(1 + math.max(0.0, mbps)) / math.log(501)).clamp(0.0, 1.0);
+    final norm = (math.log(1 + math.max(0.0, mbps)) / math.log(501)).clamp(
+      0.0,
+      1.0,
+    );
 
     canvas.drawArc(
       rect,

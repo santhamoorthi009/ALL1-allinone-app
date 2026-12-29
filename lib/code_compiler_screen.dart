@@ -178,6 +178,7 @@ func main() {
     ),
   ];
 
+  static bool _onlineConsent = false;
   bool _onlineMode = false;
   late _LangSpec _lang = _offlineLangs.first;
   late final TextEditingController _codeCtrl = TextEditingController(
@@ -234,9 +235,36 @@ func main() {
     }
   }
 
+  Future<bool?> _askOnlineConsent() {
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Use online compiler?'),
+        content: const Text(
+          'Your code is sent to ce.judge0.com, a public third-party service, to run it. Do not run private or secret code.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Send and run'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _run() async {
     Haptics.confirm();
     FocusScope.of(context).unfocus();
+    if (!_lang.offline && !_onlineConsent) {
+      final ok = await _askOnlineConsent();
+      if (ok != true || !mounted) return;
+      _onlineConsent = true;
+    }
     setState(() => _running = true);
     final sw = Stopwatch()..start();
     ExecResult res;
@@ -408,9 +436,18 @@ func main() {
       sw.stop();
 
       if (res.statusCode >= 400) {
+        final hint = res.statusCode == 429
+            ? 'Judge0 rate limit reached (429). Wait a while, or switch to Offline mode.'
+            : res.statusCode >= 500
+            ? 'Judge0 is busy (${res.statusCode}). Try again later, or switch to Offline mode.'
+            : 'Judge0 API error (${res.statusCode}).';
+        final detail = body.trim().replaceAll(RegExp(r'\s+'), ' ');
+        final shortDetail = detail.length > 200
+            ? '${detail.substring(0, 200)}...'
+            : detail;
         return ExecResult(
           stdout: '',
-          stderr: 'Judge0 API error (${res.statusCode}): $body',
+          stderr: shortDetail.isEmpty ? hint : '$hint\n$shortDetail',
           exitCode: 1,
           elapsedMs: sw.elapsedMilliseconds,
         );
@@ -916,6 +953,7 @@ class _Interp {
   final StringBuffer out;
   int pos = 0;
   int _steps = 0;
+  int _suppress = 0;
   static const int _maxSteps = 100000;
   final List<Map<String, Object?>> _scopes = [{}];
   final Map<String, _FuncDef> _funcs = {};
@@ -949,6 +987,7 @@ class _Interp {
     for (var i = _scopes.length - 1; i >= 0; i--) {
       if (_scopes[i].containsKey(name)) return _scopes[i][name];
     }
+    if (_suppress > 0) return null;
     throw FormatException('Undefined variable "$name"');
   }
 
@@ -1177,18 +1216,38 @@ class _Interp {
 
   Object? _parseOr() {
     var l = _parseAnd();
-    while (_match('||')) {
-      final r = _parseAnd();
-      l = _truthy(l) || _truthy(r);
+    while (!_eof && _cur == '||') {
+      pos++;
+      if (_truthy(l)) {
+        _suppress++;
+        try {
+          _parseAnd();
+        } finally {
+          _suppress--;
+        }
+        l = true;
+      } else {
+        l = _truthy(_parseAnd());
+      }
     }
     return l;
   }
 
   Object? _parseAnd() {
     var l = _parseEq();
-    while (_match('&&')) {
-      final r = _parseEq();
-      l = _truthy(l) && _truthy(r);
+    while (!_eof && _cur == '&&') {
+      pos++;
+      if (!_truthy(l)) {
+        _suppress++;
+        try {
+          _parseEq();
+        } finally {
+          _suppress--;
+        }
+        l = false;
+      } else {
+        l = _truthy(_parseEq());
+      }
     }
     return l;
   }
@@ -1288,7 +1347,7 @@ class _Interp {
     // Support console.log(...)
     if (tok == 'console' && _match('.') && _match('log')) {
       final args = _parseArgs();
-      out.writeln(args.map(_stringify).join(' '));
+      if (_suppress == 0) out.writeln(args.map(_stringify).join(' '));
       return null;
     }
 
@@ -1299,12 +1358,20 @@ class _Interp {
 
     Object? val = _getVar(tok);
     while (_match('[')) {
-      final idx = _toNum(_parseExpr()).round();
+      final idx = _parseExpr();
       _expect(']');
+      if (_suppress > 0) continue;
+      final i = _toNum(idx).round();
       if (val is List) {
-        val = val[idx];
+        if (i < 0 || i >= val.length) {
+          throw FormatException('Index $i out of range (length ${val.length})');
+        }
+        val = val[i];
       } else if (val is String) {
-        val = val[idx];
+        if (i < 0 || i >= val.length) {
+          throw FormatException('Index $i out of range (length ${val.length})');
+        }
+        val = val[i];
       }
     }
     return val;
@@ -1324,38 +1391,49 @@ class _Interp {
   }
 
   Object? _call(String name, List<Object?> args) {
+    if (_suppress > 0) return null;
+    double numArg(int i) {
+      if (i >= args.length) {
+        throw FormatException('Missing argument ${i + 1} for $name()');
+      }
+      return _toNum(args[i]);
+    }
+
     switch (name) {
       case 'print':
         out.writeln(args.map(_stringify).join(' '));
         return null;
       case 'sqrt':
-        return math.sqrt(_toNum(args[0]));
+        return math.sqrt(numArg(0));
       case 'sin':
-        return math.sin(_toNum(args[0]));
+        return math.sin(numArg(0));
       case 'cos':
-        return math.cos(_toNum(args[0]));
+        return math.cos(numArg(0));
       case 'tan':
-        return math.tan(_toNum(args[0]));
+        return math.tan(numArg(0));
       case 'abs':
-        return _toNum(args[0]).abs();
+        return numArg(0).abs();
       case 'floor':
-        return _toNum(args[0]).floorToDouble();
+        return numArg(0).floorToDouble();
       case 'ceil':
-        return _toNum(args[0]).ceilToDouble();
+        return numArg(0).ceilToDouble();
       case 'round':
-        return _toNum(args[0]).roundToDouble();
+        return numArg(0).roundToDouble();
       case 'pow':
-        return math.pow(_toNum(args[0]), _toNum(args[1])).toDouble();
+        return math.pow(numArg(0), numArg(1)).toDouble();
       case 'min':
-        return math.min(_toNum(args[0]), _toNum(args[1]));
+        return math.min(numArg(0), numArg(1));
       case 'max':
-        return math.max(_toNum(args[0]), _toNum(args[1]));
+        return math.max(numArg(0), numArg(1));
       case 'len':
-        final v = args[0];
+        final v = args.isNotEmpty ? args[0] : null;
         if (v is List) return v.length.toDouble();
         if (v is String) return v.length.toDouble();
         return 0.0;
       case 'push':
+        if (args.length < 2) {
+          throw const FormatException('push(list, value) needs 2 arguments');
+        }
         final list = args[0];
         if (list is List) {
           list.add(args[1]);
@@ -1363,9 +1441,9 @@ class _Interp {
         }
         return null;
       case 'str':
-        return _stringify(args[0]);
+        return _stringify(args.isNotEmpty ? args[0] : null);
       case 'num':
-        return _toNum(args[0]);
+        return args.isEmpty ? 0.0 : _toNum(args[0]);
     }
 
     final fn = _funcs[name];
@@ -1392,7 +1470,8 @@ class _Interp {
     return true;
   }
 
-  static double _toNum(Object? v) {
+  double _toNum(Object? v) {
+    if (_suppress > 0) return 0;
     if (v is num) return v.toDouble();
     if (v is bool) return v ? 1 : 0;
     if (v is String) return double.parse(v);

@@ -23,6 +23,10 @@ void _toast(BuildContext context, String msg) {
   );
 }
 
+/// Escape special characters for the Wi-Fi QR payload format.
+String _qrWifiEscape(String value) =>
+    value.replaceAllMapped(RegExp(r'[\\;:,"]'), (m) => '\\${m[0]}');
+
 class EssentialsScreen extends StatelessWidget {
   const EssentialsScreen({super.key});
 
@@ -152,7 +156,7 @@ class _QrGeneratorScreenState extends State<_QrGeneratorScreen> {
   String get _payload {
     return switch (_type) {
       'Wi-Fi' =>
-        'WIFI:T:$_wifiAuth;S:${_wifiNameCtrl.text.trim()};P:${_wifiPassCtrl.text};;',
+        'WIFI:T:$_wifiAuth;S:${_qrWifiEscape(_wifiNameCtrl.text.trim())};P:${_qrWifiEscape(_wifiPassCtrl.text)};;',
       'Email' =>
         _textCtrl.text.trim().startsWith('mailto:')
             ? _textCtrl.text.trim()
@@ -482,6 +486,24 @@ class _NotesScreenState extends State<_NotesScreen> {
   }
 
   Future<void> _deleteNote(int id) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete note?'),
+        content: const Text('This cannot be undone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
     Haptics.clear();
     await _db?.delete('notes', where: 'id = ?', whereArgs: [id]);
     await _reload();
@@ -1178,7 +1200,7 @@ class _SpeedTestScreenState extends State<_SpeedTestScreen> {
   static final List<_SpeedRunRecord> _recent = [];
 
   bool _running = false;
-  bool _cancelled = false;
+  int _runId = 0;
   String _phase = 'Ready';
   double _gaugeMbps = 0;
   double _pingMs = 0;
@@ -1190,7 +1212,7 @@ class _SpeedTestScreenState extends State<_SpeedTestScreen> {
 
   void _cancel() {
     Haptics.clear();
-    _cancelled = true;
+    _runId++;
     setState(() {
       _running = false;
       _phase = 'Cancelled';
@@ -1199,9 +1221,10 @@ class _SpeedTestScreenState extends State<_SpeedTestScreen> {
 
   Future<void> _startTest() async {
     Haptics.confirm();
+    final myRun = ++_runId;
+    bool isStale() => myRun != _runId;
     setState(() {
       _running = true;
-      _cancelled = false;
       _error = null;
       _phase = 'Testing ping...';
       _gaugeMbps = 0;
@@ -1217,7 +1240,7 @@ class _SpeedTestScreenState extends State<_SpeedTestScreen> {
       // 1. Ping & jitter (4 probes)
       final pings = <double>[];
       for (var i = 0; i < 4; i++) {
-        if (_cancelled) return;
+        if (isStale()) return;
         final sw = Stopwatch()..start();
         final req = await client
             .getUrl(Uri.parse('https://speed.cloudflare.com/__down?bytes=0'))
@@ -1233,7 +1256,7 @@ class _SpeedTestScreenState extends State<_SpeedTestScreen> {
       for (var i = 1; i < pings.length; i++) {
         jitterSum += (pings[i] - pings[i - 1]).abs();
       }
-      if (!mounted || _cancelled) return;
+      if (!mounted || isStale()) return;
       setState(() {
         _pingMs = medianPing;
         _jitterMs = pings.length > 1 ? jitterSum / (pings.length - 1) : 0;
@@ -1254,7 +1277,7 @@ class _SpeedTestScreenState extends State<_SpeedTestScreen> {
       final dlRes = await dlReq.close().timeout(const Duration(seconds: 10));
       var lastUiMs = 0;
       await for (final chunk in dlRes) {
-        if (_cancelled) break;
+        if (isStale()) break;
         received += chunk.length;
         final elapsedMs = dlSw.elapsedMilliseconds;
         if (elapsedMs - lastUiMs > 100 && elapsedMs > 0) {
@@ -1270,7 +1293,7 @@ class _SpeedTestScreenState extends State<_SpeedTestScreen> {
         }
       }
       dlSw.stop();
-      if (_cancelled) return;
+      if (isStale()) return;
       final finalDown = dlSw.elapsedMilliseconds > 0
           ? (received * 8) / (dlSw.elapsedMilliseconds * 1000.0)
           : 0.0;
@@ -1294,7 +1317,7 @@ class _SpeedTestScreenState extends State<_SpeedTestScreen> {
       final upRes = await upReq.close().timeout(const Duration(seconds: 20));
       await upRes.drain<void>();
       upSw.stop();
-      if (_cancelled) return;
+      if (isStale()) return;
       final finalUp = upSw.elapsedMilliseconds > 0
           ? (payload.length * 8) / (upSw.elapsedMilliseconds * 1000.0)
           : 0.0;
@@ -1321,6 +1344,7 @@ class _SpeedTestScreenState extends State<_SpeedTestScreen> {
         if (_recent.length > 10) _recent.removeLast();
       });
     } on SocketException {
+      if (isStale()) return;
       Haptics.error();
       if (mounted) {
         setState(() {
@@ -1330,6 +1354,7 @@ class _SpeedTestScreenState extends State<_SpeedTestScreen> {
         });
       }
     } catch (e) {
+      if (isStale()) return;
       Haptics.error();
       if (mounted) {
         setState(() {

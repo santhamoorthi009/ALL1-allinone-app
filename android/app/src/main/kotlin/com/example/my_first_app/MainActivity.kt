@@ -104,12 +104,15 @@ class MainActivity : FlutterActivity() {
         val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(inputPath, opts)
         var sample = 1
-        while (opts.outWidth / sample > 2200 || opts.outHeight / sample > 2800) {
+        while (opts.outWidth / sample > 1600 || opts.outHeight / sample > 2200) {
             sample *= 2
         }
         val decoded = BitmapFactory.decodeFile(
             inputPath,
-            BitmapFactory.Options().apply { inSampleSize = sample }
+            BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
         ) ?: throw IllegalStateException("Could not decode image")
 
         val rotated = if (rotation % 360 != 0) {

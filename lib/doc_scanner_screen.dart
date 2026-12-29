@@ -42,8 +42,19 @@ class _DocScannerScreenState extends State<DocScannerScreen> {
 
   @override
   void dispose() {
+    for (final p in _pages) {
+      _deletePreview(p.previewPath, p.originalPath);
+    }
     _nameCtrl.dispose();
     super.dispose();
+  }
+
+  void _deletePreview(String path, String originalPath) {
+    if (path == originalPath) return;
+    try {
+      final f = File(path);
+      if (f.existsSync()) f.deleteSync();
+    } catch (_) {}
   }
 
   void _toast(String msg) {
@@ -107,7 +118,9 @@ class _DocScannerScreenState extends State<DocScannerScreen> {
 
   Future<void> _applyEnhancement(_ScannedPage page) async {
     if (!Platform.isAndroid) {
+      final old = page.previewPath;
       page.previewPath = page.originalPath;
+      _deletePreview(old, page.originalPath);
       return;
     }
     try {
@@ -123,10 +136,14 @@ class _DocScannerScreenState extends State<DocScannerScreen> {
         'brightness': page.brightness,
       });
       if (result != null && File(result).existsSync()) {
+        final old = page.previewPath;
         page.previewPath = result;
+        _deletePreview(old, page.originalPath);
       }
     } catch (_) {
+      final old = page.previewPath;
       page.previewPath = page.originalPath;
+      _deletePreview(old, page.originalPath);
     }
   }
 
@@ -137,6 +154,11 @@ class _DocScannerScreenState extends State<DocScannerScreen> {
     double? brightness,
   }) async {
     if (_pages.isEmpty) return;
+    if (!Platform.isAndroid) {
+      Haptics.error();
+      _toast('Filters and rotation work on Android only');
+      return;
+    }
     final page = _pages[_selected];
     if (filter != null) page.filter = filter;
     if (rotationDelta != null) {
@@ -167,6 +189,8 @@ class _DocScannerScreenState extends State<DocScannerScreen> {
   void _removeSelected() {
     if (_pages.isEmpty) return;
     Haptics.clear();
+    final removed = _pages[_selected];
+    _deletePreview(removed.previewPath, removed.originalPath);
     setState(() {
       _pages.removeAt(_selected);
       if (_selected >= _pages.length) {
@@ -179,8 +203,8 @@ class _DocScannerScreenState extends State<DocScannerScreen> {
     if (_pages.isEmpty) return;
     Haptics.confirm();
     setState(() => _busy = true);
+    final doc = PdfDocument();
     try {
-      final doc = PdfDocument();
       doc.compressionLevel = PdfCompressionLevel.best;
       doc.pageSettings.margins.all = _pageSize == 'Fit' ? 0 : 12;
       if (_pageSize == 'A4') {
@@ -232,7 +256,6 @@ class _DocScannerScreenState extends State<DocScannerScreen> {
       if (!clean.toLowerCase().endsWith('.pdf')) clean = '$clean.pdf';
       final file = File('${dir.path}/$clean');
       await file.writeAsBytes(await doc.save(), flush: true);
-      doc.dispose();
 
       if (!mounted) return;
       _showExportSheet(file);
@@ -240,6 +263,7 @@ class _DocScannerScreenState extends State<DocScannerScreen> {
       Haptics.error();
       if (mounted) _toast('Export failed: $e');
     } finally {
+      doc.dispose();
       if (mounted) setState(() => _busy = false);
     }
   }

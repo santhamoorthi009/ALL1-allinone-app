@@ -10,6 +10,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import 'haptics.dart';
+
 class DeviceDoctorScreen extends StatefulWidget {
   const DeviceDoctorScreen({super.key});
   @override
@@ -116,6 +118,7 @@ class _DeviceDoctorScreenState extends State<DeviceDoctorScreen> {
   }
 
   void _toggleLive() {
+    Haptics.tick();
     setState(() => _liveMode = !_liveMode);
     _liveTimer?.cancel();
     if (_liveMode) {
@@ -424,7 +427,10 @@ class _DeviceDoctorScreenState extends State<DeviceDoctorScreen> {
     final active = _tab == idx;
     return Expanded(
       child: GestureDetector(
-        onTap: () => setState(() => _tab = idx),
+        onTap: () {
+          Haptics.tick();
+          setState(() => _tab = idx);
+        },
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 140),
           padding: const EdgeInsets.symmetric(vertical: 8),

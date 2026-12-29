@@ -8,6 +8,8 @@ import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 
+import 'haptics.dart';
+
 /// Supported working PDF tools (non-working placeholders removed).
 enum PdfToolKind {
   merge,
@@ -109,6 +111,7 @@ void _openToolEditor(
   PdfToolKind kind, {
   File? initialFile,
 }) {
+  Haptics.tap();
   Navigator.push(
     context,
     MaterialPageRoute(
@@ -137,6 +140,7 @@ void _showPdfResultSheet(
   required String title,
   String? detail,
 }) {
+  Haptics.confirm();
   final cs = Theme.of(context).colorScheme;
   final primaryFile = files.first;
   final isPdf = primaryFile.path.toLowerCase().endsWith('.pdf');
@@ -2257,7 +2261,7 @@ class _CompressPdfScreenState extends State<_CompressPdfScreen> {
 
       final saved = await _saveOutputFile(bestBytes, _nameCtrl.text, 'pdf');
       final diff = origBytes.length - bestBytes.length;
-      final pct = origBytes.length > 0 ? (diff / origBytes.length * 100) : 0.0;
+      final pct = origBytes.isNotEmpty ? (diff / origBytes.length * 100) : 0.0;
       final summary = diff > 0
           ? '${_formatBytes(origBytes.length)} → ${_formatBytes(bestBytes.length)} (${pct.toStringAsFixed(1)}% saved • $method)'
           : '${_formatBytes(origBytes.length)} → ${_formatBytes(bestBytes.length)} (already compact • try Extreme)';

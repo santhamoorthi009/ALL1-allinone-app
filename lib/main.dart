@@ -1,7 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'calculator_screen.dart';
+import 'code_compiler_screen.dart';
 import 'device_doctor_screen.dart';
+import 'doc_scanner_screen.dart';
+import 'essentials_screen.dart';
+import 'haptics.dart';
 import 'pdf_suite_screen.dart';
 
 void main() => runApp(const All1App());
@@ -244,9 +248,31 @@ class HomeScreen extends StatelessWidget {
       icon: Icons.monitor_heart_outlined,
       category: 'device',
     ),
+    ToolItem(
+      title: 'Code Compiler',
+      subtitle: 'Offline interpreters (All1 Script, Brainfuck, Math) & online compiler (Python, C, C++, Java, Dart, Rust, Go)',
+      meta: 'Offline + Online',
+      icon: Icons.terminal_rounded,
+      category: 'code',
+    ),
+    ToolItem(
+      title: 'Doc Scanner',
+      subtitle: 'Camera & gallery scan, Magic Clean / B&W / Grayscale filters, reorder pages & export to PDF',
+      meta: 'Offline document scan',
+      icon: Icons.document_scanner_outlined,
+      category: 'scan',
+    ),
+    ToolItem(
+      title: 'Essentials',
+      subtitle: 'QR Generator (PNG export), Notes (SQLite), Unit Converter (10 categories) & Speed Test',
+      meta: '4 everyday tools',
+      icon: Icons.grid_view_rounded,
+      category: 'utils',
+    ),
   ];
 
   void _openTool(BuildContext context, ToolItem tool) {
+    Haptics.tap();
     if (tool.category == 'pdf') {
       Navigator.push(
         context,
@@ -261,6 +287,21 @@ class HomeScreen extends StatelessWidget {
       Navigator.push(
         context,
         MaterialPageRoute(builder: (_) => const DeviceDoctorScreen()),
+      );
+    } else if (tool.category == 'code') {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const CodeCompilerScreen()),
+      );
+    } else if (tool.category == 'scan') {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const DocScannerScreen()),
+      );
+    } else if (tool.category == 'utils') {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const EssentialsScreen()),
       );
     }
   }
@@ -302,7 +343,10 @@ class HomeScreen extends StatelessWidget {
                   ),
                   IconButton(
                     tooltip: isDark ? 'Switch to light' : 'Switch to dark',
-                    onPressed: onToggleTheme,
+                    onPressed: () {
+                      Haptics.tick();
+                      onToggleTheme();
+                    },
                     icon: Icon(
                       isDark
                           ? Icons.light_mode_outlined

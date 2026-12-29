@@ -5,8 +5,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Matrix
+import android.graphics.Paint
 import android.graphics.pdf.PdfRenderer
 import android.opengl.GLES20
 import android.os.BatteryManager
@@ -63,10 +68,119 @@ class MainActivity : FlutterActivity() {
                             runOnUiThread { result.error("RENDER_ERROR", e.message, null) }
                         }
                     }.start()
+                } else if (call.method == "enhanceScan") {
+                    val inputPath = call.argument<String>("inputPath")
+                    val outputPath = call.argument<String>("outputPath")
+                    val filter = call.argument<String>("filter") ?: "magic"
+                    val rotation = call.argument<Int>("rotation") ?: 0
+                    val contrast = call.argument<Double>("contrast") ?: 1.2
+                    val brightness = call.argument<Double>("brightness") ?: 10.0
+                    if (inputPath == null || outputPath == null) {
+                        result.error("INVALID_ARGS", "inputPath and outputPath required", null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        try {
+                            val out = enhanceScanNative(inputPath, outputPath, filter, rotation, contrast.toFloat(), brightness.toFloat())
+                            runOnUiThread { result.success(out) }
+                        } catch (e: Exception) {
+                            runOnUiThread { result.error("SCAN_ERROR", e.message, null) }
+                        }
+                    }.start()
                 } else {
                     result.notImplemented()
                 }
             }
+    }
+
+    private fun enhanceScanNative(
+        inputPath: String,
+        outputPath: String,
+        filter: String,
+        rotation: Int,
+        contrast: Float,
+        brightness: Float
+    ): String {
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(inputPath, opts)
+        var sample = 1
+        while (opts.outWidth / sample > 2200 || opts.outHeight / sample > 2800) {
+            sample *= 2
+        }
+        val decoded = BitmapFactory.decodeFile(
+            inputPath,
+            BitmapFactory.Options().apply { inSampleSize = sample }
+        ) ?: throw IllegalStateException("Could not decode image")
+
+        val rotated = if (rotation % 360 != 0) {
+            val m = Matrix().apply { postRotate((rotation % 360).toFloat()) }
+            Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, m, true).also {
+                if (it != decoded) decoded.recycle()
+            }
+        } else {
+            decoded
+        }
+
+        val out = Bitmap.createBitmap(rotated.width, rotated.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        val cm = ColorMatrix()
+        when (filter) {
+            "grayscale" -> {
+                cm.setSaturation(0f)
+                val c = contrast.coerceIn(0.6f, 2.2f)
+                val t = (-0.5f * c + 0.5f) * 255f + brightness
+                cm.postConcat(ColorMatrix(floatArrayOf(
+                    c, 0f, 0f, 0f, t,
+                    0f, c, 0f, 0f, t,
+                    0f, 0f, c, 0f, t,
+                    0f, 0f, 0f, 1f, 0f
+                )))
+            }
+            "bw" -> {
+                cm.setSaturation(0f)
+                val c = (contrast * 2.4f).coerceIn(2.0f, 5.0f)
+                val t = (-0.55f * c + 0.5f) * 255f + brightness * 2f
+                cm.postConcat(ColorMatrix(floatArrayOf(
+                    c, 0f, 0f, 0f, t,
+                    0f, c, 0f, 0f, t,
+                    0f, 0f, c, 0f, t,
+                    0f, 0f, 0f, 1f, 0f
+                )))
+            }
+            "magic" -> {
+                cm.setSaturation(0.25f)
+                val c = (contrast * 1.25f).coerceIn(1.0f, 2.2f)
+                val t = (-0.45f * c + 0.5f) * 255f + brightness + 16f
+                cm.postConcat(ColorMatrix(floatArrayOf(
+                    c, 0f, 0f, 0f, t,
+                    0f, c, 0f, 0f, t,
+                    0f, 0f, c, 0f, t,
+                    0f, 0f, 0f, 1f, 0f
+                )))
+            }
+            else -> {
+                // Original + optional mild brightness/contrast
+                val t = brightness
+                cm.set(floatArrayOf(
+                    1f, 0f, 0f, 0f, t,
+                    0f, 1f, 0f, 0f, t,
+                    0f, 0f, 1f, 0f, t,
+                    0f, 0f, 0f, 1f, 0f
+                ))
+            }
+        }
+        paint.colorFilter = ColorMatrixColorFilter(cm)
+        canvas.drawBitmap(rotated, 0f, 0f, paint)
+        rotated.recycle()
+
+        val outFile = File(outputPath)
+        FileOutputStream(outFile).use { fos ->
+            out.compress(Bitmap.CompressFormat.JPEG, 88, fos)
+        }
+        out.recycle()
+        return outFile.absolutePath
     }
 
     private fun renderPagesToJpeg(
